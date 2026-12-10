@@ -1,9 +1,11 @@
-# Pravidla pro práci na Želvím sudoku
+# Pravidla pro práci na Želvím sudoku (repozitář je VEŘEJNÝ)
+
+Odpovídej česky. Uživatel není programátor: kroky na GitHubu mu dávej po jednom a čekej na „hotovo“.
 
 - **Žádné osobní údaje** v repozitáři (je veřejný): žádná skutečná jména uživatelů, věk, rodinné vztahy. V ukázkách a testech
   používej obecná jména (Jana, Rozárka). Podpisový klíč, heslo, tokeny ani párovací kód sem nikdy nepatří.
 - Zdroj je `zelvi-sudoku.html`. **Po každé změně spusť `python3 scripts/build_web.py`** (index.html a sw.js pro web);
-  workflow jinak skončí chybou „Neaktuální“.
+  workflow jinak skončí chybou „Neaktuální“. Spouští ho sám hook `.claude/hooks/build.sh` po každé odpovědi.
 - Nový český text v aplikaci = nový pár v tabulce `ZS_EN` (anglická verze vzniká nahrazením přesných úseků). Texty
   synchronizace jsou ve slovníku `SYT` (obě jazykové verze přímo v kódu).
 - Nová verze APK: zvyš `android/verze.txt` („versionCode versionName“, versionCode vždy o 1 výš). Push do `main` → Actions
