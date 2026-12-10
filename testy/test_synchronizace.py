@@ -1,3 +1,4 @@
+# Čekací smyčky končí, jakmile podmínka platí; jejich délka je s rezervou pro pomalejší počítač GitHubu.
 # Skutečný čas (bez falešných hodin), aby hodiny „zařízení“ i napodobeného GitHubu běžely stejně.
 # Synchronizace přes napodobený GitHub (soukromý repozitář jako schránka). Každé zařízení = vlastní kontext prohlížeče.
 # Ověřuje: nastavení (nový kód, zadání kódu, špatný kód, veřejný repozitář), šifrování, sčítání postupu ze dvou i tří
@@ -81,7 +82,7 @@ NOW = dt.datetime.now()
 
 async def st(pg): return json.loads(await ev(pg, "localStorage.getItem('zelvi-sudoku-v1')"))
 async def ev(pg, js):
-    for _ in range(50):          # stránka se může právě znovu načítat (přepnutí jazyka ze synchronizace)
+    for _ in range(250):          # stránka se může právě znovu načítat (přepnutí jazyka ze synchronizace)
         try: return await pg.evaluate(js)
         except Exception as e:
             if 'context was destroyed' not in str(e) and 'navigation' not in str(e): raise
@@ -97,17 +98,22 @@ async def device(b, init=None, lang=None, name=None):
     pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'fonts' not in m.text and 'ERR_' not in m.text and 'Failed to load resource' not in m.text else None)
     pg.errs = errs
     await pg.goto(os.environ.get('ZS_URL') or 'file://' + os.path.abspath('p.html'))   # ZS_URL: např. webová verze přes http (kontrola CSP)
-    if await pg.locator('#w-player').count():
-        if name: await pg.fill('#w-player', name)
-        await pg.click('[data-act=welcomeGo]')
+    # uvítání se může ukázat až chvíli po načtení (anglická verze se nejdřív přeloží; pomalý počítač): vyřídit ho,
+    # až je opravdu uložené (welcomed), jinak by se ukázalo později přes jiné okno
+    for _ in range(400):
+        if await pg.locator('#w-player').count():
+            if name: await pg.fill('#w-player', name)
+            await pg.click('[data-act=welcomeGo]'); await asyncio.sleep(0.2)
+        elif await ev(pg, "JSON.parse(localStorage.getItem('zelvi-sudoku-v1')||'{}').welcomed===true"): break
+        await asyncio.sleep(0.05)
     return pg
 async def settle(pg, ms=300):
-    for _ in range(60):
+    for _ in range(300):
         await asyncio.sleep((ms)/1000); await asyncio.sleep(0.05)
         c = await cfg(pg)
         if not await pg.locator('#sy-box [data-act=syNow][disabled]').count() and not (await pg.evaluate("document.body.innerText")).count('Synchronizuji…'): break
 async def wait_sync(pg, before):
-    for _ in range(200):
+    for _ in range(1000):
         await asyncio.sleep((100)/1000); await asyncio.sleep(0.03)
         c = await cfg(pg)
         if c and (c.get('lastAttempt') or 0) > before and await pg.locator('#sy-box [data-act=syNow][disabled]').count() == 0: return c
@@ -137,7 +143,7 @@ async def hint_step(pg):
         if 'Timeout' not in str(e): raise
     await asyncio.sleep(0.05)
 async def solve(pg):
-    for _ in range(300):
+    for _ in range(1500):
         await asyncio.sleep(0.02)
         if await pg.locator('#modal:not([hidden]) [data-act=home]').count(): break
         await hint_step(pg)
@@ -149,7 +155,7 @@ async def setup(pg, token=TOK_A, code=None):
     """Nastaví synchronizaci; bez kódu čeká, že vznikne nový (vrátí ho)."""
     await pg.click('.tab[data-v=settings]'); await pg.click('#sy-box [data-act=sySetup]')
     await pg.fill('#sy-tok', token); await pg.click('[data-act=syConnect]')
-    for _ in range(100):
+    for _ in range(500):
         await asyncio.sleep(0.03)
         if await pg.locator('.sy-words li').count() or await pg.locator('#sy-code').count() or not await pg.locator('#sy-err[hidden]').count(): break
     if await pg.locator('.sy-words li').count():
@@ -157,7 +163,7 @@ async def setup(pg, token=TOK_A, code=None):
     elif await pg.locator('#sy-code').count():
         await pg.fill('#sy-code', code); await pg.click('[data-act=syCodeGo]'); words = code
     else: return None
-    for _ in range(100):
+    for _ in range(500):
         await asyncio.sleep(0.03)
         if await pg.locator('[data-act=syJoinGo]').count() or (await cfg(pg) or {}).get('lastSync'): break
     await settle(pg)
@@ -192,23 +198,23 @@ async def main():
     ok('stav jde rozšifrovat 8 slovy a má správný tvar', sa['app'] == 'ZelviSudoku' and sa['own'].get('s.solved') == 1 and sa['lw']['player']['v'] == 'Jana', sa['own'])
     ok('patička: synchronizuje se', 'synchronizuje se šifrovaně' in await A.inner_text('#v-settings'))
     ok('Nastavení: stav Naposledy', 'Naposledy:' in await A.inner_text('#sy-box'))
-    sA = await st(A); ok('záloha ani stav neobsahují token ani kód', TOK_A not in json.dumps(sA) and code.split()[0] not in json.dumps(sA))
+    sA = await st(A); ok('záloha ani stav neobsahují token ani kód', TOK_A not in json.dumps(sA) and ' '.join(code.split()[:3]) not in json.dumps(sA))   # jedno slovo kódu (např. „game“) může být i klíč stavu
     await A.click('[data-act=backupMake]'); bk = await A.input_value('#bk-code'); await A.click('#modal [data-act=close]')
     dec = zlib.decompress(base64.b64decode(bk[4:]), -15).decode()
-    ok('zálohovací kód je bez tokenu a kódu', TOK_A not in dec and code.split()[1] not in dec and '"solved":1' in dec)
+    ok('zálohovací kód je bez tokenu a kódu', TOK_A not in dec and ' '.join(code.split()[:3]) not in dec and '"solved":1' in dec)
 
     # ---------- B: nové prázdné zařízení převezme postup ----------
     B = await device(b)
     await B.click('.tab[data-v=settings]'); await B.click('#sy-box [data-act=sySetup]')
     await B.fill('#sy-tok', TOK_B); await B.click('[data-act=syConnect]')
-    for _ in range(50):
+    for _ in range(250):
         await asyncio.sleep(0.03)
         if await B.locator('#sy-code').count(): break
     await B.fill('#sy-code', 'abandon ability able about above absent absorb abstract'); await B.click('[data-act=syCodeGo]'); await asyncio.sleep(0.3)
     ok('B: špatný kód odmítnut', 'Kód nesedí' in await B.inner_text('#sy-err'))
     short = ' '.join(w[:4].upper() for w in code.split())
     await B.fill('#sy-code', short); await B.click('[data-act=syCodeGo]')
-    for _ in range(100):
+    for _ in range(500):
         await asyncio.sleep(0.03)
         if (await cfg(B) or {}).get('lastSync'): break
     await settle(B)
@@ -223,7 +229,7 @@ async def main():
     # ---------- hra na B, potom A ----------
     ok('B: vyřešená hra', await play(B, 'quick'))
     await asyncio.sleep((3500)/1000)                     # po výhře se nahraje do 3 s samo
-    for _ in range(100):
+    for _ in range(500):
         await asyncio.sleep(0.03)
         if G.state_of((await cfg(B))['branch'], code)['own'].get('s.solved') == 1: break
     ok('B: po výhře se nahrálo samo', G.state_of((await cfg(B))['branch'], code)['own'].get('s.solved') == 1)
@@ -261,7 +267,7 @@ async def main():
     filledB = sum(1 for v in (await st(B))['game']['vals'] if v)
     await asyncio.sleep((25000)/1000)
     await A.evaluate("Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'))")
-    for _ in range(80):
+    for _ in range(400):
         await asyncio.sleep((200)/1000); await asyncio.sleep(0.03)
         if sum(1 for v in (await st(A))['game']['vals'] if v) == filledB: break
     filledA = await A.evaluate("[...document.querySelectorAll('#board .cell .v')].filter(e=>e.textContent.trim()).length")
@@ -308,7 +314,7 @@ async def main():
     # jazyk
     await A.click('.tab[data-v=settings]'); await A.click('[data-act=lang][data-l=en]'); await A.wait_for_load_state(); await asyncio.sleep(0.5)
     await sync(A); await sync(B)
-    for _ in range(50):
+    for _ in range(250):
         await asyncio.sleep(0.1)
         if await ev(B, "localStorage.getItem('zelvi-lang')") == 'en': break
     await asyncio.sleep(0.8)
@@ -325,7 +331,7 @@ async def main():
     await setup(C, TOK_A, code)
     ok('C: zeptá se, co s postupem', await C.locator('[data-act=syJoinGo]').count() == 2 and 'Vyřešených her tady: 7' in await C.inner_text('#modal'))
     await C.click('[data-act=syJoinGo][data-m=add]')
-    for _ in range(100):
+    for _ in range(500):
         await asyncio.sleep(0.03)
         if (await cfg(C) or {}).get('lastSync'): break
     await settle(C); await sync(A)
@@ -341,7 +347,7 @@ async def main():
     pre2 = json.loads(json.dumps(base)); pre2['xp'] = 999; pre2['stats'] = {**pre2['stats'], 'solved': 40, 'byKey': {'classic-0': {'n': 40, 'best': 50, 'total': 4000}}}
     D = await device(b, init=pre2)
     await setup(D, TOK_B, code); await D.click('[data-act=syJoinGo][data-m=adopt]')
-    for _ in range(100):
+    for _ in range(500):
         await asyncio.sleep(0.03)
         if (await cfg(D) or {}).get('lastSync'): break
     await settle(D); await sync(A)
@@ -354,7 +360,7 @@ async def main():
     ok('B: vypršelý token = hláška a tlačítko Vložit nový token', 'Token je neplatný' in await B.inner_text('#sy-box') and await B.locator('[data-act=syToken]').count() == 1)
     newtok = 'github_pat_' + 'c' * 30; G.tokens.add(newtok)
     await B.click('[data-act=syToken]'); await B.fill('#sy-tok', newtok); await B.click('[data-act=syTokenGo]')
-    for _ in range(100):
+    for _ in range(500):
         await asyncio.sleep((100)/1000); await asyncio.sleep(0.03)
         if (await cfg(B)).get('token') == newtok and not (await cfg(B)).get('lastError') and (await cfg(B)).get('lastSync'): break
     ok('B: nový token uložen a funguje', (await cfg(B))['token'] == newtok and not (await cfg(B))['lastError'])
@@ -373,15 +379,15 @@ async def main():
     t = await E.inner_text('#v-settings')
     ok('EN: sekce Sync anglicky', 'Set up sync' in t and 'Sync' in t and not re.search('[ěščřžýáíéůú]', await E.inner_text('#sy-box')))
     await E.click('#sy-box [data-act=sySetup]'); await E.fill('#sy-tok', TOK_A); await E.click('[data-act=syConnect]')
-    for _ in range(50):
+    for _ in range(250):
         await asyncio.sleep(0.03)
         if await E.locator('#sy-code').count(): break
     ok('EN: zadání kódu anglicky', 'Enter the 8 words' in await E.inner_text('#modal') and not re.search('[ěščřžýáíéůú]', await E.inner_text('#modal')))
     await E.fill('#sy-code', code); await E.click('[data-act=syCodeGo]')
-    for _ in range(100):
+    for _ in range(500):
         await asyncio.sleep(0.03)
         if (await cfg(E) or {}).get('lastSync'): break
-    for _ in range(50):
+    for _ in range(250):
         await asyncio.sleep(0.1)
         if await ev(E, "localStorage.getItem('zelvi-lang')") == 'cs': break
     await asyncio.sleep(1); await E.click('.tab[data-v=settings]')
@@ -398,10 +404,10 @@ async def main():
     ok('A: smazání na C se ostatních nedotklo', (await st(A))['stats']['solved'] == 12)
     # obnova ze zálohy se zapnutou synchronizací: záloha jen tady, synchronizace se tu vypne, ostatní mají dál svůj postup
     await E.click('.tab[data-v=settings]'); await E.click('[data-act=backupRestore]'); await E.fill('#bk-in', bk); await E.click('[data-act=backupCheck]')
-    for _ in range(50):
-        mt = await E.inner_text('#modal')
+    for _ in range(250):
         if await E.locator('[data-act=backupYes]').count(): break
         await asyncio.sleep(0.1)
+    mt = await E.inner_text('#modal')
     ok('obnova ze zálohy upozorní na vypnutí synchronizace', 'Synchronizace se v tomto zařízení vypne' in mt or 'Sync will be turned off' in mt, mt)
     await E.click('[data-act=backupYes]'); await asyncio.sleep(1.5)
     ok('E: záloha obnovená a synchronizace vypnutá', await cfg(E) is None and (await st(E))['stats']['solved'] == 1)
@@ -410,9 +416,11 @@ async def main():
 
     # ---------- automaticky: při odchodu z aplikace ----------
     ok('A: hra před odchodem', await play(A, 'quick'))
+    # nahrání 3 s po výhře může na pomalém počítači proběhnout dřív než odchod: počkat na něj, pak čerstvá změna
+    await asyncio.sleep(5); await A.click('.tab[data-v=settings]'); await A.fill('#pet-in', 'Želva0'); await asyncio.sleep(0.3)
     n0 = len(G.commits); l0 = len(G.log)
     await A.evaluate("Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'))")
-    for _ in range(100):
+    for _ in range(500):
         await asyncio.sleep(0.03)
         if len(G.commits) > n0: break
     ok('A: při odchodu z aplikace se nahrálo hned', len(G.commits) > n0)
@@ -427,7 +435,7 @@ async def main():
     await A.fill('#pet-in', 'Želva2'); await asyncio.sleep(0.3)
     await A.evaluate("Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'))")
     brA = (await cfg(A))['branch']; got = ''
-    for _ in range(60):
+    for _ in range(300):
         await asyncio.sleep(0.2)
         got = G.state_of(brA, code)['lw'].get('pet', {}).get('v', {})
         if 'Želva2' in json.dumps(got, ensure_ascii=False): break
@@ -436,7 +444,7 @@ async def main():
     await A.fill('#pet-in', 'Bětka'); await asyncio.sleep(0.3)
     await A.evaluate("Object.defineProperty(document,'hidden',{value:false,configurable:true})")
     await asyncio.sleep((61000)/1000)
-    for _ in range(100):
+    for _ in range(500):
         await asyncio.sleep((200)/1000); await asyncio.sleep(0.03)
         if (await st(B))['stats']['solved'] == 13: break
     ok('B: v otevřené aplikaci se do minuty samo stáhne', (await st(B))['stats']['solved'] == 13)

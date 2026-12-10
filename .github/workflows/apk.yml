@@ -51,7 +51,10 @@ jobs:
           [ -d fonts/node_modules ] || (mkdir -p fonts && cd fonts && npm init -y >/dev/null && npm i @fontsource/baloo-2 @fontsource/nunito >/dev/null)
           python3 priprav_stranku.py
           python3 -u test_cela_aplikace.py
-          python3 -u test_synchronizace.py
+          # synchronizace přes http jako na webu (se skutečnou CSP); přes file:// se v Chromiu občas ztratil localStorage při přepnutí jazyka
+          python3 -m http.server 8799 --bind 127.0.0.1 >/dev/null 2>&1 &
+          sleep 1
+          ZS_URL=http://127.0.0.1:8799/p.html python3 -u test_synchronizace.py
 
       - name: Stavba APK
         env:
