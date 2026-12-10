@@ -364,6 +364,29 @@ async def main():
         await asyncio.sleep((100)/1000); await asyncio.sleep(0.03)
         if (await cfg(B)).get('token') == newtok and not (await cfg(B)).get('lastError') and (await cfg(B)).get('lastSync'): break
     ok('B: nový token uložen a funguje', (await cfg(B))['token'] == newtok and not (await cfg(B))['lastError'])
+    ok('B: token má čas vložení', (await cfg(B)).get('tokenAt', 0) > 0)
+    # token platí nejvýš rok: měsíc předem upozornění a tlačítko „Vložit nový token“; nový token ho zruší
+    # nastavit před spuštěním aplikace (jinak ho stránka při odchodu přepíše svým stavem); jen jednou
+    await B.add_init_script("if(!sessionStorage.getItem('oldtok')){sessionStorage.setItem('oldtok','1');const c=JSON.parse(localStorage.getItem('zelvi-sync'));c.tokenAt=Date.now()-340*86400000;localStorage.setItem('zelvi-sync',JSON.stringify(c))}")
+    await B.reload()
+    for _ in range(200):
+        if await B.locator('.tab[data-v=settings]').count(): break
+        await asyncio.sleep(0.05)
+    await B.click('.tab[data-v=settings]')
+    for _ in range(150):                    # po spuštění se hned synchronizuje („Synchronizuji…“), pak je vidět stav
+        if 'skoro rok starý' in await B.inner_text('#sy-box'): break
+        await asyncio.sleep(0.1)
+    ok('B: starý token = upozornění a tlačítko Vložit nový token', 'skoro rok starý' in await B.inner_text('#sy-box') and await B.locator('[data-act=syToken]').count() == 1)
+    newtok2 = 'github_pat_' + 'd' * 30; G.tokens.add(newtok2)
+    await B.click('[data-act=syToken]'); await B.fill('#sy-tok', newtok2); await B.click('[data-act=syTokenGo]')
+    for _ in range(500):
+        await asyncio.sleep(0.1)
+        if (await cfg(B)).get('token') == newtok2 and not await B.locator('#modal:not([hidden])').count(): break
+    await B.click('.tab[data-v=settings]')
+    for _ in range(150):
+        if 'skoro rok starý' not in await B.inner_text('#sy-box'): break
+        await asyncio.sleep(0.1)
+    ok('B: nový token = upozornění zmizí', 'skoro rok starý' not in await B.inner_text('#sy-box') and await B.locator('[data-act=syToken]').count() == 0)
 
     # ---------- poškozená data jiného zařízení ----------
     brC = (await cfg(C))['branch']; e = [x for x in G.trees[G.commits[G.refs[brC]]['tree']['sha']] if x['path'] == 'state'][0]
