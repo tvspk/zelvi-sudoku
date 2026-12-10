@@ -2,7 +2,7 @@
 # Synchronizace přes napodobený GitHub (soukromý repozitář jako schránka). Každé zařízení = vlastní kontext prohlížeče.
 # Ověřuje: nastavení (nový kód, zadání kódu, špatný kód, veřejný repozitář), šifrování, sčítání postupu ze dvou i tří
 # zařízení, souběžné hry, rozehranou hru (i výměnu na otevřené herní obrazovce), připojení zařízení s vlastním postupem
-# (převzít / přičíst), neplatný token a nový token, vypnutí, smazání dat, angličtinu, zálohu bez tokenu, poškozená data.
+# (převzít / přičíst), neplatný token a nový token, vypnutí, smazání dat, obnovu ze zálohy, angličtinu, zálohu bez tokenu, poškozená data.
 import os, sys; os.chdir(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.getcwd())
 import asyncio, json, base64, hashlib, zlib, datetime as dt, re, gzip
 from playwright.async_api import async_playwright
@@ -57,6 +57,7 @@ class GH:
         if u == '/git/trees' and m == 'POST':
             h = s.sha(); s.trees[h] = [{**e, 'type': 'blob'} for e in body['tree']]; return await J({'sha': h}, 201)
         if u == '/git/commits' and m == 'POST':
+            if getattr(s, 'slow', 0): await asyncio.sleep(s.slow)   # pomalé nahrání: test odchodu během synchronizace
             h = s.sha(); c = {'sha': h, 'tree': {'sha': body['tree']}, 'committer': {'date': dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}}
             s.commits[h] = c; return await J(c, 201)
         if u == '/git/refs' and m == 'POST':
@@ -395,15 +396,44 @@ async def main():
     ok('C: smazáno a odpojeno', await cfg(C) is None and (await st(C))['stats']['solved'] == 0)
     await sync(A)
     ok('A: smazání na C se ostatních nedotklo', (await st(A))['stats']['solved'] == 12)
+    # obnova ze zálohy se zapnutou synchronizací: záloha jen tady, synchronizace se tu vypne, ostatní mají dál svůj postup
+    await E.click('.tab[data-v=settings]'); await E.click('[data-act=backupRestore]'); await E.fill('#bk-in', bk); await E.click('[data-act=backupCheck]')
+    for _ in range(50):
+        mt = await E.inner_text('#modal')
+        if await E.locator('[data-act=backupYes]').count(): break
+        await asyncio.sleep(0.1)
+    ok('obnova ze zálohy upozorní na vypnutí synchronizace', 'Synchronizace se v tomto zařízení vypne' in mt or 'Sync will be turned off' in mt, mt)
+    await E.click('[data-act=backupYes]'); await asyncio.sleep(1.5)
+    ok('E: záloha obnovená a synchronizace vypnutá', await cfg(E) is None and (await st(E))['stats']['solved'] == 1)
+    await sync(A)
+    ok('A: obnova zálohy na E se ostatních nedotkla', (await st(A))['stats']['solved'] == 12)
 
     # ---------- automaticky: při odchodu z aplikace ----------
     ok('A: hra před odchodem', await play(A, 'quick'))
-    n0 = len(G.commits)
+    n0 = len(G.commits); l0 = len(G.log)
     await A.evaluate("Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'))")
     for _ in range(100):
         await asyncio.sleep(0.03)
         if len(G.commits) > n0: break
     ok('A: při odchodu z aplikace se nahrálo hned', len(G.commits) > n0)
+    await asyncio.sleep(1.5)
+    lg = G.log[l0:]
+    ok('A: při odchodu nic nestahuje ani nečte seznam větví', not any(m == 'GET' and ('/git/blobs/' in u or 'matching-refs' in u) for m, u in lg), lg)
+    # odchod, zatímco synchronizace ještě běží (pomalé nahrání): změna z té chvíle se nahraje hned po ní
+    await A.evaluate("Object.defineProperty(document,'hidden',{value:false,configurable:true})")
+    await A.click('.tab[data-v=settings]'); await A.fill('#pet-in', 'Želva1'); await asyncio.sleep(0.5)
+    G.slow = 1.5
+    await A.click('#sy-box [data-act=syNow]'); await asyncio.sleep(0.6)      # běží, čeká na POST commits
+    await A.fill('#pet-in', 'Želva2'); await asyncio.sleep(0.3)
+    await A.evaluate("Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'))")
+    brA = (await cfg(A))['branch']; got = ''
+    for _ in range(60):
+        await asyncio.sleep(0.2)
+        got = G.state_of(brA, code)['lw'].get('pet', {}).get('v', {})
+        if 'Želva2' in json.dumps(got, ensure_ascii=False): break
+    G.slow = 0
+    ok('A: odchod během synchronizace – změna se nahrála hned po ní', 'Želva2' in json.dumps(got, ensure_ascii=False), got)
+    await A.fill('#pet-in', 'Bětka'); await asyncio.sleep(0.3)
     await A.evaluate("Object.defineProperty(document,'hidden',{value:false,configurable:true})")
     await asyncio.sleep((61000)/1000)
     for _ in range(100):

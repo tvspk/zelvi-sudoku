@@ -17,6 +17,9 @@ Odpovídej česky. Uživatel není programátor: kroky na GitHubu mu dávej po j
   Nové počítadlo ve statistikách = doplnit `SY_CNT` (a regulární výraz `SY_RE_CNT`), nová množina = `sySets`/`syUnion`,
   nová hodnota „naposledy změněné vyhrává“ = `SY_LW` (nastavení přes `SY_SET`, velikost písma `fs` záměrně ne; výchozí
   hodnota má váhu 0, takže nikdy nepřepíše vyplněnou – `syDef`; u jmen `SY_KEEP` vyplněné vždy přednost před prázdným, i novějším). Formát ve schránce má `v:1`; při nekompatibilní změně ho zvyš.
+  Smazat vše a obnova ze zálohy se zapnutou synchronizací ji v tomto zařízení vypnou (dohodnuto 10. 12. 2026, jako Gamgol a
+  Moonlight Mart): stará záloha ani smazání nikdy nepřepíše ostatní zařízení.
+  Odchod z aplikace = rychlé nahrání (`syLeave` → `syNow(false,true)`: nic nestahuje; když synchronizace zrovna běží, `syAgain`).
 - QR párování: knihovna `window.ZSQR` (samostatný `<script>` před překlady, převzatá z MemoChatu), QR = `ZELVI:` + 8 slov velkými
   písmeny, bez tokenu. Kamera v APK přes `WebChromeClient.onPermissionRequest` + oprávnění CAMERA (ptá se až při skenování).
 - Nabídka nové verze (jen APK): jednou za 20 h `GET /repos/tvspk/zelvi-sudoku/releases/latest` (bez tokenu), porovná s
