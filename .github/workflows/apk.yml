@@ -36,6 +36,23 @@ jobs:
       - name: Webová verze je aktuální
         run: python3 scripts/build_web.py --check
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Nástroje pro testy (Playwright s Chromiem)
+        run: |
+          python3 -m pip install -q playwright==1.63.0 cryptography
+          python3 -m playwright install --with-deps chromium
+
+      - name: Testy (celá aplikace, synchronizace)
+        run: |
+          cd testy
+          [ -d fonts/node_modules ] || (mkdir -p fonts && cd fonts && npm init -y >/dev/null && npm i @fontsource/baloo-2 @fontsource/nunito >/dev/null)
+          python3 priprav_stranku.py
+          python3 -u test_cela_aplikace.py
+          python3 -u test_synchronizace.py
+
       - name: Stavba APK
         env:
           ZS_KEYSTORE: ${{ secrets.ZELVI_KEYSTORE }}

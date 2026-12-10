@@ -446,4 +446,4 @@ async def main():
         if pg.errs: fails.append('konzole ' + nm)
     await b.close()
   print('HOTOVO' if not fails else 'SELHALO: ' + ', '.join(fails))
-if __name__ == '__main__': asyncio.run(main())
+if __name__ == '__main__': asyncio.run(main()); sys.exit(1 if fails else 0)   # chyba = nenulový výstup (workflow na GitHubu)

@@ -118,4 +118,5 @@ async def main():
     ok('převod starých dat','Rekord 5:00' in await pg3.inner_text('.levels'))
     await pg.screenshot(path='end.png',full_page=True)
     print('\n'.join(res));print('chyby v konzoli:',errs);await b.close()
-asyncio.run(main())
+    return not errs and not any(r.startswith('FAIL') for r in res)
+sys.exit(0 if asyncio.run(main()) else 1)   # chyba = nenulový výstup (workflow na GitHubu)
