@@ -13,6 +13,7 @@ Odpovídej česky. Uživatel není programátor: kroky na GitHubu mu dávej po j
   Jiný klíč = aktualizace nejde nainstalovat a postup v telefonu by se ztratil.
   Stavba ověřuje certifikát (SHA-256 `886f9648…657ccd`) a otisky nástrojů z npm (`android/pripravit_nastroje.sh`, `android/build.sh`);
   otisky měnit jen po kontrole nové verze nástroje.
+- Záloha Androidu na Google je vypnutá (`allowBackup="false"`, uživatel, 22. 12. 2026): přenášela token a na novém telefonu vznikla druhá kopie téhož zařízení. Nezapínat.
 - Při změně struktury stavu `S` zvyš `v` a přidej migraci; `migrate1` a `tidy` nemazat (chrání stará data a zálohy).
 - Synchronizace (blok „synchronizace“ v `zelvi-sudoku.html`): počítadla se sčítají přes vlastní příspěvek zařízení
   (`own = stav − součet ostatních`, `SY.dev`), proto se stav `S` a `localStorage['zelvi-sync']` vždy ukládají spolu.
