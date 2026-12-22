@@ -11,6 +11,8 @@ Odpovídej česky. Uživatel není programátor: kroky na GitHubu mu dávej po j
 - Nová verze APK: zvyš `android/verze.txt` („versionCode versionName“, versionCode vždy o 1 výš). Push do `main` → Actions
   postaví a vydá `v<verze>`. Klíč je v Secrets `ZELVI_KEYSTORE` (base64 .jks, alias `zelvi`) a `ZELVI_KEYSTORE_PASSWORD`.
   Jiný klíč = aktualizace nejde nainstalovat a postup v telefonu by se ztratil.
+  Stavba ověřuje certifikát (SHA-256 `886f9648…657ccd`) a otisky nástrojů z npm (`android/pripravit_nastroje.sh`, `android/build.sh`);
+  otisky měnit jen po kontrole nové verze nástroje.
 - Při změně struktury stavu `S` zvyš `v` a přidej migraci; `migrate1` a `tidy` nemazat (chrání stará data a zálohy).
 - Synchronizace (blok „synchronizace“ v `zelvi-sudoku.html`): počítadla se sčítají přes vlastní příspěvek zařízení
   (`own = stav − součet ostatních`, `SY.dev`), proto se stav `S` a `localStorage['zelvi-sync']` vždy ukládají spolu.

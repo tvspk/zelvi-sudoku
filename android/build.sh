@@ -9,6 +9,15 @@ cd "$(dirname "$0")"
 read VC VN < verze.txt
 [ -d tools ] || sh pripravit_nastroje.sh
 T=tools; AJ=$T/drxiaozhi-minapk-0.4.0/package/tools; AAPT=$T/aaptjs3-2.0.2/package/bin/x64/linux/aapt2
+# těsně před použitím ještě jednou (mezitím běžely testy): bez shody se podpisový klíč vůbec nevybalí
+(cd $T && sha256sum -c --quiet - <<'OTISKY'
+6cea1df3efb77103ac3e2beb9bf4718964b0e0869ab16d39d29d5cbae1c147ad  drxiaozhi-minapk-0.4.0/package/tools/android.jar
+eefdd6aed9db9fb849e4c98a50d8741e19d1b674ba6547220bcb9c3ed152123a  drxiaozhi-minapk-0.4.0/package/tools/apksigner.jar
+d43c8a94c9b1f1da1a7cc49c32b81e8cee1708b37ee8b530a81a0688222b42c0  drxiaozhi-minapk-0.4.0/package/tools/d8.jar
+c8f5e66787ea6e4e0394ba3051c86a4edc50683ce9850f71739646529a99a2d7  drxiaozhi-minapk-0.4.0/package/tools/ecj-3.45.0.jar
+e4dff6060827a3e401bce376e47916f2f93a89602af54973ffd3fdfc2528be3f  aaptjs3-2.0.2/package/bin/x64/linux/aapt2
+OTISKY
+) || { echo "CHYBA: nástroje v android/tools se liší od ověřených. Nestavím." >&2; exit 1; }
 rm -rf build && mkdir -p build/classes build/dex build/key out proj/assets
 if [ -n "$ZS_KEYSTORE" ] && [ -n "$ZS_KEYSTORE_PASSWORD" ]; then
   printf %s "$ZS_KEYSTORE" | tr -d ' \r\n' | base64 -d > build/key/ks.jks; PW="$ZS_KEYSTORE_PASSWORD"; KS=build/key/ks.jks; REL=yes
@@ -29,6 +38,11 @@ python3 -I scripts/zipalign.py build/base.apk build/aligned.apk
 java -jar $AJ/apksigner.jar sign --ks $KS --ks-key-alias zelvi --ks-pass pass:"$PW" --key-pass pass:"$PW" \
   --min-sdk-version 26 --out out/zelvi-sudoku.apk build/aligned.apk
 rm -rf build/key
-java -jar $AJ/apksigner.jar verify -v --print-certs out/zelvi-sudoku.apk | grep -E "Verified|SHA-256|DN"
+java -jar $AJ/apksigner.jar verify -v --print-certs out/zelvi-sudoku.apk | grep -E "Verified|SHA-256|DN" | tee build/certs.txt
+# vydávat se smí jen APK podepsané stálým klíčem (jinak by aktualizace nešla nainstalovat přes předchozí verzi)
+CERT=886f9648df3be9bfeab1d2062f17620bd1cad6a6fae6da72bbaddd9554657ccd
+if [ "$REL" = yes ] && ! grep -q "certificate SHA-256 digest: $CERT" build/certs.txt; then
+  echo "CHYBA: APK je podepsané jiným klíčem, než má Želví sudoku. Nevydávám."; exit 1
+fi
 echo "$VN" > build/version; echo "$REL" > build/release
 echo "HOTOVO: android/out/zelvi-sudoku.apk (verze $VN, versionCode $VC, vydání: $REL)"

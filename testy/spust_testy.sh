@@ -2,7 +2,7 @@
 # Spustí všechny testy. Potřebuje: python3 + playwright (s Chromiem), node, npm.
 set -e
 cd "$(dirname "$0")"
-[ -d fonts/node_modules ] || (mkdir -p fonts && cd fonts && npm init -y >/dev/null && npm i @fontsource/baloo-2 @fontsource/nunito >/dev/null)
+[ -d fonts/node_modules ] || (mkdir -p fonts && cd fonts && npm init -y >/dev/null && npm i --ignore-scripts @fontsource/baloo-2@5.3.0 @fontsource/nunito@5.3.0 >/dev/null)
 python3 priprav_stranku.py
 node --check app.js && echo "Syntaxe JS: OK"
 python3 test_cela_aplikace.py
