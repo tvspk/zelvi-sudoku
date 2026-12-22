@@ -2911,14 +2911,17 @@ async function syCheckOk(k,c){try{return new TextDecoder().decode(await syOpen(k
 
 /* GitHub REST API */
 class SyErr extends Error{constructor(kind,status){super(kind);this.kind=kind;this.status=status||0}}
-async function gh(token,method,path,body,raw){let r;
-  try{r=await fetch(SY_API+path,{method,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',
-    headers:Object.assign({Authorization:'Bearer '+token,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json'},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
+/* longest wait for one request: 1 min + the time a slow line (20 kB/s) needs for the data; a dead connection must not block the sync forever */
+async function gh(token,method,path,body,raw){const data=body?JSON.stringify(body):undefined,ac=new AbortController(),tm=setTimeout(()=>ac.abort(),60000+(raw?60000:(data||'').length/20));
+  try{return await ghDo(token,method,path,data,raw,ac.signal)}finally{clearTimeout(tm)}}
+async function ghDo(token,method,path,data,raw,signal){let r;
+  try{r=await fetch(SY_API+path,{method,signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',
+    headers:Object.assign({Authorization:'Bearer '+token,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json'},data?{'Content-Type':'application/json'}:{}),body:data})}
   catch(e){throw new SyErr('offline')}
   if(r.status===401)throw new SyErr('token',401);
   if(!r.ok)throw new SyErr(r.status===404?'notfound':r.status===403?'forbidden':r.status===409?'empty':'http',r.status);
-  if(raw)return new Uint8Array(await r.arrayBuffer());if(r.status===204)return null;
-  try{return await r.json()}catch(e){throw new SyErr('http',r.status)}}
+  if(raw){try{return new Uint8Array(await r.arrayBuffer())}catch(e){throw new SyErr('offline')}}if(r.status===204)return null;
+  try{return await r.json()}catch(e){throw signal.aborted?new SyErr('offline'):new SyErr('http',r.status)}}
 async function syCheckRepo(token,input){let repo=String(input||'').trim().replace(/^https:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/+$/,'');
   if(!repo.includes('/')){const u=await gh(token,'GET','/user');if(!u||typeof u.login!=='string')throw new SyErr('http');repo=u.login+'/'+(repo||'zelvi-sudoku-sync')}
   if(!SY_RE_REPO.test(repo))throw new SyErr('notfound');
