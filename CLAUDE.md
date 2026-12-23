@@ -15,6 +15,8 @@ Odpovídej česky. Uživatel není programátor: kroky na GitHubu mu dávej po j
   otisky měnit jen po kontrole nové verze nástroje.
 - Záloha Androidu na Google je vypnutá (`allowBackup="false"`, uživatel, 22. 12. 2026): přenášela token a na novém telefonu vznikla druhá kopie téhož zařízení. Nezapínat.
 - Při změně struktury stavu `S` zvyš `v` a přidej migraci; `migrate1` a `tidy` nemazat (chrání stará data a zálohy).
+  Uložený stav i záloha procházejí při načtení kontrolou `cleanRaw`: nové pole s volným textem (jméno apod.) doplň tam jako `own`
+  a při zobrazení escapuj, číselné pole jako `num`; jiný text se znaky `<>"` a zpětným apostrofem se zahodí.
 - Synchronizace (blok „synchronizace“ v `zelvi-sudoku.html`): počítadla se sčítají přes vlastní příspěvek zařízení
   (`own = stav − součet ostatních`, `SY.dev`), proto se stav `S` a `localStorage['zelvi-sync']` vždy ukládají spolu.
   Nové počítadlo ve statistikách = doplnit `SY_CNT` (a regulární výraz `SY_RE_CNT`), nová množina = `sySets`/`syUnion`,

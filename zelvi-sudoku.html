@@ -1570,7 +1570,26 @@ function defaults(){return{v:2,welcomed:false,lastBackup:null,
 function migrate1(r){const re=/^(classic|zen|diag|daily)$/,sh=k=>{const p=String(k).split('-');return re.test(p[0])?p[0]+'-'+(+p[1]+2):k};
   if(r.stats){if(r.stats.byKey){const n={};for(const k in r.stats.byKey)n[sh(k)]=r.stats.byKey[k];r.stats.byKey=n}if(Array.isArray(r.stats.times))r.stats.times.forEach(t=>{t.k=sh(t.k)})}
   if(r.game&&re.test(r.game.mode))r.game.level+=2;r.v=2}
-function hydrate(raw){if(!raw||typeof raw!=='object')return null;if(raw.v===1)migrate1(raw);if(raw.v!==2||!raw.stats)return null;const out=defaults();
+/* Uložený postup ani vložená záloha nejsou důvěryhodné: číslo musí být číslo, seznam seznam a žádný text nesmí nést HTML; co nesedí,
+   se vynechá. Jména (hráč, oslovení, želva) a štítek skupinky zůstávají, jak jsou, a escapují se až při zobrazení (esc). */
+const cleanRaw=(()=>{const isO=v=>!!v&&typeof v==='object'&&!Array.isArray(v),isN=v=>typeof v==='number'&&isFinite(v),isT=v=>typeof v==='string'&&v.length<=200&&!/[<>"`]/.test(v);
+  const num=v=>isN(v)?v:undefined,txt=v=>isT(v)?v:undefined,flag=v=>typeof v==='boolean'||isN(v)?v:undefined,own=v=>typeof v==='string'?v:undefined,orNull=f=>v=>v===null?null:f(v);
+  const list=f=>v=>Array.isArray(v)?v.map(f).filter(x=>x!==undefined):undefined,nums=v=>Array.isArray(v)&&v.every(isN)?v:undefined;
+  const map=f=>v=>{if(!isO(v))return undefined;const o={};for(const k of Object.keys(v)){if(!isT(k)||k==='__proto__')continue;const x=f(v[k],k);if(x!==undefined)o[k]=x}return o};
+  const any=(v,n=0)=>v===null||typeof v==='boolean'||isN(v)||isT(v)?v:n>6?undefined:Array.isArray(v)?list(x=>any(x,n+1))(v):map(x=>any(x,n+1))(v);
+  const rec=(T,rest)=>map((x,k)=>Object.prototype.hasOwnProperty.call(T,k)?T[k](x):rest(x)),safe=x=>any(x);
+  const need=(f,ks)=>v=>{const o=f(v);return o&&ks.every(k=>o[k]!==undefined)?o:undefined};
+  const moves=list(v=>Array.isArray(v)&&v.every(m=>nums(m))?v:undefined);
+  const GT={mode:txt,level:num,N:num,br:num,bc:num,diag:flag,done:flag,mistakes:num,hints:num,time:num,dateKey:orNull(txt),puzzle:nums,sol:nums,vals:nums,notes:nums,hist:moves,fut:moves,
+    cage:orNull(nums),cages:orNull(list(need(rec({t:num,cells:nums,label:own},safe),['cells']))),rel:list(nums),nums:nums,cells:nums},GR=need(rec(GT,safe),['mode','level','N','puzzle','sol','vals','notes','mistakes','hints','time','hist','fut']);
+  /* poškozená rozehraná hra se zahodí celá, aby nerozbila obrazovku */
+  const game=v=>{const o=GR(v);return o&&Object.keys(v).every(k=>!Object.prototype.hasOwnProperty.call(GT,k)||o[k]!==undefined)&&Number.isInteger(o.N)&&o.N>1&&o.N<26&&(!/^(killer|kenken)$/.test(o.mode)||(o.cage&&o.cages))?o:undefined};
+  const cnt=map(num),T={v:num,welcomed:flag,notesSeen:flag,lastBackup:orNull(txt),lang:txt,xp:num,
+    settings:rec({player:own,call:own,symbols:txt,fs:num,skin:orNull(txt)},flag),pet:rec({name:own,pets:num,wear:map(orNull(txt))},safe),
+    stats:rec({byKey:map(rec({n:num,best:num,total:num},safe)),times:list(need(rec({t:num,k:txt,d:txt},safe),['t','k'])),days:cnt,games:cnt},num),
+    daily:rec({done:map(flag),best:num},safe),ach:map(txt),lessons:map(flag),postcards:list(num),game:v=>game(v)||null};
+  return raw=>rec(T,safe)(raw)})();
+function hydrate(raw){if(!raw||typeof raw!=='object')return null;if(raw.v===1)migrate1(raw);raw=cleanRaw(raw);if(raw.v!==2||!raw.stats)return null;const out=defaults();
   for(const k in raw){const a=out[k],b=raw[k];if(a&&b&&typeof a==='object'&&typeof b==='object'&&!Array.isArray(a))out[k]=Object.assign(a,b);else out[k]=b}return out}
 let S=defaults(),LOADED=false;
 try{const h=hydrate(JSON.parse(localStorage.getItem(KEY)));if(h){S=h;LOADED=true}}catch(e){}
